@@ -178,7 +178,7 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	if err != nil {
 		return
 	}
-	remote, err := (&net.Dialer{Timeout: s.dialTimeout()}).DialContext(ctx, "tcp", target)
+	remote, dialed, err := s.dialUpstream(ctx, target)
 	if err != nil {
 		rep := byte(repHostUnreach)
 		var ne net.Error
@@ -195,7 +195,7 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	}
 	_ = conn.SetDeadline(time.Time{})
 
-	s.relay(conn, remote, target)
+	s.relay(conn, remote, target, dialed)
 }
 
 // readSocksRequest 完成 SOCKS5 握手并返回目标地址（host:port）。
@@ -289,7 +289,7 @@ func writeSocksReply(conn net.Conn, rep byte) error {
 }
 
 // relay 读取客户端首个数据块并按需拆帧，然后双向转发。
-func (s *Server) relay(conn, remote net.Conn, target string) {
+func (s *Server) relay(conn, remote net.Conn, target, dialed string) {
 	initial, err := s.readInitial(conn)
 	if err != nil {
 		return
@@ -306,7 +306,7 @@ func (s *Server) relay(conn, remote net.Conn, target string) {
 	if _, err := remote.Write(payload); err != nil {
 		return
 	}
-	s.logf("转发 target=%s sni=%s fragmented=%t", target, sni, fragmented)
+	s.logf("转发 target=%s upstream=%s sni=%s fragmented=%t", target, dialed, sni, fragmented)
 
 	done := make(chan struct{}, 2)
 	go func() {

@@ -16,6 +16,9 @@
 1. `uu-tls-fix run` 在 `127.0.0.1:17899` 起一个只支持 `no-auth` + `CONNECT` 的本地 SOCKS5 代理；
 2. 对 SNI 属于 `*.nrd.nie.163.com` 的连接，把首个 ClientHello 的 handshake 载荷在 hostname 中间拆成两条
    `0x16 0x03 0x01` Record 后转发；其余连接与后续流量原样透传；
+   其中 `api.nrd.nie.163.com` / `api-ipv4.nrd.nie.163.com` 与 `sig-*.nrd.nie.163.com` 在当前网络连
+   它解析到的 IP 也会在 TCP 层被丢，代理会改连可用的备用节点 IP（`112.13.123.98` / `34.95.122.33`，
+   与上游 Windows 修复工具一致），失败再退回系统解析；
 3. `uu-tls-fix install` 写 `~/.config/systemd/user/uu-tls-fix.service` 让服务常驻，
    并把 uur 前缀里的 UU 客户端配置
    `<prefix>/drive_c/ProgramData/Netease/GameViewer/proxy_config.ini` 指向这个本地代理。
