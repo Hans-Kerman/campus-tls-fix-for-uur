@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"strings"
+	"time"
 )
 
 // 部分校园网除了 SNI 丢包，还把这些域名当前解析到的 IP 在 TCP 层就丢掉了。
@@ -15,6 +16,13 @@ import (
 const (
 	preferredAPIIP = "112.13.123.98"
 	preferredSigIP = "34.95.122.33"
+)
+
+// 备用节点（例如 sig-* 的 34.95.122.33）在校园网里经常丢 SYN，
+// 单次连接失败率不低，所以每个备用 IP 多试几次再退回系统解析。
+const (
+	preferredDialAttempts = 3
+	preferredDialTimeout  = 2 * time.Second
 )
 
 // preferredIP 返回域名应改连的备用 IP；没有特殊处理时返回 false。
@@ -30,20 +38,29 @@ func preferredIP(host string) (string, bool) {
 }
 
 // dialUpstream 连接 SOCKS5 CONNECT 的目标。
-// 对需要备用 IP 的域名优先连备用 IP；失败再退回正常解析结果，避免把连接彻底掐死。
+// 对需要备用 IP 的域名会先重试备用 IP；全部失败再退回正常解析结果，避免把连接彻底掐死。
 func (s *Server) dialUpstream(ctx context.Context, target string) (conn net.Conn, dialed string, err error) {
-	dialer := &net.Dialer{Timeout: s.dialTimeout()}
 	host, port, splitErr := net.SplitHostPort(target)
 	if splitErr == nil {
 		if ip, ok := preferredIP(host); ok {
 			alt := net.JoinHostPort(ip, port)
-			if c, altErr := dialer.DialContext(ctx, "tcp", alt); altErr == nil {
-				return c, alt, nil
+			var lastErr error
+			for attempt := 1; attempt <= preferredDialAttempts; attempt++ {
+				d := &net.Dialer{Timeout: preferredDialTimeout}
+				c, altErr := d.DialContext(ctx, "tcp", alt)
+				if altErr == nil {
+					return c, alt, nil
+				}
+				lastErr = altErr
+				if ctx.Err() != nil {
+					break
+				}
 			}
-			// 备用 IP 不可用时退回正常地址。
+			s.logf("备用节点连接失败 upstream=%s 尝试 %d 次 err=%v，退回系统解析", alt, preferredDialAttempts, lastErr)
 		}
 	}
-	c, err := dialer.DialContext(ctx, "tcp", target)
+	d := &net.Dialer{Timeout: s.dialTimeout()}
+	c, err := d.DialContext(ctx, "tcp", target)
 	if err != nil {
 		return nil, target, err
 	}

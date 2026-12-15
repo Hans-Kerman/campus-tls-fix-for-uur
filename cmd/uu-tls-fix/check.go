@@ -17,7 +17,9 @@ import (
 
 const (
 	directProbeTimeout = 3 * time.Second
-	proxyProbeTimeout  = 8 * time.Second
+	proxyProbeTimeout  = 5 * time.Second
+	// 经代理的探测会重试：校园网对 sig-* 的境外备用节点随机丢包，单次失败不代表代理有问题。
+	proxyProbeAttempts = 3
 )
 
 // endpoints 是 UU 远程客户端依赖的 *.nrd.nie.163.com 端点（与上游 Windows 修复工具一致）。
@@ -31,14 +33,18 @@ var endpoints = []string{
 }
 
 type probeResult struct {
-	ok      bool
-	dur     time.Duration
-	err     error
-	timeout bool
+	ok       bool
+	dur      time.Duration
+	err      error
+	timeout  bool
+	attempts int
 }
 
 func (r probeResult) String() string {
 	if r.ok {
+		if r.attempts > 1 {
+			return fmt.Sprintf("成功 %dms（第 %d 次尝试）", r.dur.Milliseconds(), r.attempts)
+		}
 		return fmt.Sprintf("成功 %dms", r.dur.Milliseconds())
 	}
 	if r.timeout {
@@ -95,9 +101,19 @@ func directProbe(host string) probeResult {
 }
 
 func proxyProbe(listen, host string) probeResult {
-	return probeTLS(func(ctx context.Context) (net.Conn, error) {
-		return proxy.DialSocks5(ctx, listen, net.JoinHostPort(host, "443"), proxyProbeTimeout)
-	}, host, proxyProbeTimeout)
+	var last probeResult
+	for attempt := 1; attempt <= proxyProbeAttempts; attempt++ {
+		r := probeTLS(func(ctx context.Context) (net.Conn, error) {
+			return proxy.DialSocks5(ctx, listen, net.JoinHostPort(host, "443"), proxyProbeTimeout)
+		}, host, proxyProbeTimeout)
+		if r.ok {
+			r.attempts = attempt
+			return r
+		}
+		last = r
+	}
+	last.attempts = proxyProbeAttempts
+	return last
 }
 
 func cmdCheck(args []string) int {
