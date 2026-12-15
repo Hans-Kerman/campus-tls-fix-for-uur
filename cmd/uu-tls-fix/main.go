@@ -164,7 +164,7 @@ func cmdInstall(args []string) int {
 		}
 		fmt.Printf("已写入 systemd 用户单元 %s\n", unit.UnitPath)
 		if len(unit.Warnings) == 0 {
-			fmt.Println("已启用并启动 uu-tls-fix.service")
+			fmt.Println("已启用 uu-tls-fix.service 并启动/重启服务")
 		} else {
 			for _, w := range unit.Warnings {
 				fmt.Fprintf(os.Stderr, "警告: %s\n", w)

@@ -91,7 +91,7 @@ func TestInstallAndUninstall(t *testing.T) {
 	}
 	logged, _ := os.ReadFile(calls)
 	got := string(logged)
-	for _, want := range []string{"--user daemon-reload", "--user enable --now " + ServiceName} {
+	for _, want := range []string{"--user daemon-reload", "--user enable " + ServiceName, "--user restart " + ServiceName} {
 		if !strings.Contains(got, want) {
 			t.Errorf("systemctl 调用缺少 %q，实际记录:\n%s", want, got)
 		}
@@ -124,7 +124,7 @@ func TestInstallWarnsWhenSystemctlFails(t *testing.T) {
 		t.Fatal("应给出 systemctl 失败警告")
 	}
 	joined := strings.Join(res.Warnings, "\n")
-	if !strings.Contains(joined, "手动执行") || !strings.Contains(joined, "systemctl --user enable --now "+ServiceName) {
+	if !strings.Contains(joined, "手动执行") || !strings.Contains(joined, "systemctl --user enable "+ServiceName) || !strings.Contains(joined, "systemctl --user restart "+ServiceName) {
 		t.Errorf("警告应包含手动命令提示:\n%s", joined)
 	}
 	if _, err := os.Stat(res.UnitPath); err != nil {

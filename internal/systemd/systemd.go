@@ -68,7 +68,7 @@ type Result struct {
 	Warnings []string
 }
 
-// Install 写入 user unit 并执行 daemon-reload + enable --now。
+// Install 写入 user unit 并执行 daemon-reload + enable + restart（可重复执行，升级后能重启服务）。
 // 文件写入失败才返回 error；systemctl 调用失败记入 Warnings，并给出手动命令提示。
 func Install(exePath, listen string) (Result, error) {
 	path, err := UnitPath()
@@ -83,7 +83,10 @@ func Install(exePath, listen string) (Result, error) {
 		return res, fmt.Errorf("写入 %s 失败: %w", path, err)
 	}
 	res.Warnings = append(res.Warnings, runSystemctl("daemon-reload")...)
-	res.Warnings = append(res.Warnings, runSystemctl("enable", "--now", ServiceName)...)
+	// 先 enable 再 restart：新安装时 restart 会把服务拉起来；二次执行（升级二进制后重跑 install）
+	// 时也能让新二进制生效，而 enable --now 在服务已 active 时不会重启。
+	res.Warnings = append(res.Warnings, runSystemctl("enable", ServiceName)...)
+	res.Warnings = append(res.Warnings, runSystemctl("restart", ServiceName)...)
 	return res, nil
 }
 

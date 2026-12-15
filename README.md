@@ -39,7 +39,8 @@ curl -fsSL https://raw.githubusercontent.com/Hans-Kerman/campus-tls-fix-for-uur/
 ```
 
 `install.sh` 会把 `uu-tls-fix` 放到 `~/.local/bin/uu-tls-fix`（`--system` 时放 `/usr/local/bin`），
-`--run-install` 可直接接着执行 `uu-tls-fix install`。也可以手动下载 release 里的
+`--run-install` 可直接接着执行 `uu-tls-fix install`；重复运行时会覆盖二进制，若已装过（存在 unit 文件）
+会自动再执行一次 `uu-tls-fix install` 以重启服务让新版本生效。也可以手动下载 release 里的
 `uu-tls-fix_linux_amd64` / `uu-tls-fix_linux_arm64`。
 
 从源码编译：

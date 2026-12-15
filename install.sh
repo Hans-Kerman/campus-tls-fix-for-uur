@@ -72,7 +72,12 @@ case ":$PATH:" in
     *) echo "提示：$BIN_DIR 不在 PATH 里，可以直接用完整路径调用，或把 export PATH=\"$BIN_DIR:\$PATH\" 写进 shell 配置。" ;;
 esac
 
+UNIT_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/uu-tls-fix.service"
 if [ "$RUN_INSTALL" = "1" ]; then
+    "$BIN_DIR/$BIN" install
+elif [ -f "$UNIT_FILE" ]; then
+    # 已经装过：重跑 install 会刷新配置并重启服务，让新二进制生效。
+    echo "检测到已安装过 uu-tls-fix，自动执行 install 更新配置并重启服务"
     "$BIN_DIR/$BIN" install
 else
     echo "下一步：运行 $BIN_DIR/$BIN install 写入 UU 配置并启用 systemd 用户服务"
