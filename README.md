@@ -117,6 +117,21 @@ go test ./...
 结构：`cmd/uu-tls-fix`（CLI）、`internal/tlsfrag`（ClientHello 解析与拆帧）、`internal/proxy`（SOCKS5 代理与客户端）、
 `internal/uu`（前缀发现与 `proxy_config.ini`）、`internal/systemd`（用户级 unit 管理）。纯标准库，无第三方依赖。
 
+CI 在 push 到 `main` 与 PR 上跑 `go build` / `go vet` / `go test`（`.github/workflows/ci.yml`）。
+
+### 发版
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+推 tag 会触发 `.github/workflows/release.yml`：先跑测试，再交叉编译 `linux/amd64` 与 `linux/arm64`，
+把 tag 去掉 `v` 前缀注入二进制版本号（`uu-tls-fix version` 可见），最后创建 GitHub Release，
+附件为 `uu-tls-fix_linux_amd64`、`uu-tls-fix_linux_arm64` 和 `checksums.txt`。
+附件名必须与 `install.sh` 里的 `releases/latest/download/uu-tls-fix_linux_<arch>` 一致，不要加版本后缀或压缩。
+带 `-` 的 tag（如 `v0.2.0-rc1`）会被标成 prerelease，不影响 `releases/latest` 指向。
+
 ## License
 
 MIT

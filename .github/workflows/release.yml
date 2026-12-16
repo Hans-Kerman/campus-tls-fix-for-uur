@@ -1,0 +1,97 @@
+name: Release
+
+# 发版方式：本地打好 tag 并推送（git tag v0.2.0 && git push origin v0.2.0），
+# 本 workflow 负责构建 linux/amd64 + linux/arm64 并创建 GitHub Release。
+# 资产名必须与 install.sh 里的 .../releases/latest/download/uu-tls-fix_linux_<arch> 保持一致。
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  BIN: uu-tls-fix
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - run: go vet ./...
+      - run: go test ./...
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: 构建 ${{ env.BIN }}_linux_${{ matrix.goarch }}
+        env:
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"   # tag v0.2.0 → 0.2.0
+          OUT="${BIN}_linux_${GOARCH}"
+          CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" \
+            go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o "${OUT}" ./cmd/uu-tls-fix
+          ls -l "${OUT}"
+          if [ "${GOARCH}" = amd64 ]; then ./"${OUT}" version; fi   # 确认 ldflags 注入生效
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BIN }}_linux_${{ matrix.goarch }}
+          path: ${{ env.BIN }}_linux_${{ matrix.goarch }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 生成校验和
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum uu-tls-fix_linux_amd64 uu-tls-fix_linux_arm64 > checksums.txt
+          cat checksums.txt
+
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          EXTRA=()
+          case "${TAG}" in
+            *-*) EXTRA=(--prerelease) ;;   # v0.2.0-rc1 之类的预发布不打 latest 标记
+          esac
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber dist/*
+          else
+            gh release create "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+              --title "${TAG}" --generate-notes "${EXTRA[@]}" dist/*
+          fi
+          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}"
